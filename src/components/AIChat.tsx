@@ -106,13 +106,20 @@ export default function AIChat() {
     }
   }, [isOpen]);
 
-  const sendMessage = async (text: string) => {
+  const sendMessage = async (text: string, replaceLastUser = false) => {
     const trimmed = text.trim();
     if (!trimmed || isLoading) return;
 
     setError(null);
     const userMessage: Message = { role: "user", content: trimmed };
-    const newMessages = [...messages, userMessage];
+    const lastMessage = messages[messages.length - 1];
+    const baseMessages =
+      replaceLastUser &&
+      lastMessage?.role === "user" &&
+      lastMessage.content === trimmed
+        ? messages.slice(0, -1)
+        : messages;
+    const newMessages = [...baseMessages, userMessage];
     setMessages(newMessages);
     setInput("");
     setIsLoading(true);
@@ -202,7 +209,7 @@ export default function AIChat() {
                     {siteConfig.assistant?.name || "AI Portfolio Assistant"}
                   </h2>
                   <p className="text-[10px] text-gray-500 font-mono">
-                    Powered by Grok
+                    Powered by Groq
                   </p>
                 </div>
               </div>
@@ -293,7 +300,7 @@ export default function AIChat() {
                           .reverse()
                           .find((m) => m.role === "user");
                         if (lastUserMsg) {
-                          sendMessage(lastUserMsg.content);
+                          sendMessage(lastUserMsg.content, true);
                         }
                       }}
                       className="mt-2 text-xs text-red-400 hover:text-red-300 underline"

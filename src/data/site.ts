@@ -38,7 +38,6 @@ export const siteConfig = {
     github: "https://github.com/Sohail-AI-Architect",
     linkedin: "https://www.linkedin.com/in/sohail-nawaz-96986a2aa",
     email: "sohailmahum8@gmail.com",
-    cvDownload: "/cv.pdf",
   },
 
   // About section
@@ -55,7 +54,7 @@ export const siteConfig = {
 
   // Stats
   stats: [
-    { value: "9", label: "Projects Shipped" },
+    { value: "14", label: "Projects Shipped" },
     { value: "3", label: "MCP / Agent Tools Built" },
     { value: "1", label: "AI-Native Content System" },
     { value: "Open", label: "To Freelance" },

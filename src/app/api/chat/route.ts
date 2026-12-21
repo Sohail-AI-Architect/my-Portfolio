@@ -1,16 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildSystemPrompt } from "@/lib/portfolio-context";
 
-// Rate limiting (simple in-memory)
+// Rate limiting (best-effort, in-memory per serverless instance)
 const requestCounts = new Map<string, { count: number; resetAt: number }>();
 const RATE_LIMIT_WINDOW = 60_000; // 1 minute
 const RATE_LIMIT_MAX = 20; // max requests per window
+const RATE_LIMIT_MAX_ENTRIES = 5000;
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_MESSAGES_IN_CONTEXT = 20;
 
 // Provider configuration
 const GROQ_BASE_URL = "https://api.groq.com/openai/v1";
 const GROQ_MODEL = "openai/gpt-oss-120b";
+
+interface RateLimitResult {
+  allowed: boolean;
+  retryAfterSeconds: number;
+}
 
 function getClientIp(request: NextRequest): string {
   return (
@@ -20,21 +26,42 @@ function getClientIp(request: NextRequest): string {
   );
 }
 
-function checkRateLimit(ip: string): boolean {
+function pruneRateLimit(now: number): void {
+  if (requestCounts.size < RATE_LIMIT_MAX_ENTRIES) return;
+
+  for (const [ip, record] of requestCounts) {
+    if (now > record.resetAt) {
+      requestCounts.delete(ip);
+    }
+  }
+
+  // If still at capacity, evict the oldest entries (Map preserves insertion order).
+  while (requestCounts.size >= RATE_LIMIT_MAX_ENTRIES) {
+    const oldestIp = requestCounts.keys().next().value;
+    if (oldestIp === undefined) break;
+    requestCounts.delete(oldestIp);
+  }
+}
+
+function checkRateLimit(ip: string): RateLimitResult {
   const now = Date.now();
+  pruneRateLimit(now);
   const record = requestCounts.get(ip);
 
   if (!record || now > record.resetAt) {
     requestCounts.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW });
-    return true;
+    return { allowed: true, retryAfterSeconds: 0 };
   }
 
   if (record.count >= RATE_LIMIT_MAX) {
-    return false;
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(1, Math.ceil((record.resetAt - now) / 1000)),
+    };
   }
 
   record.count++;
-  return true;
+  return { allowed: true, retryAfterSeconds: 0 };
 }
 
 interface ChatMessage {
@@ -42,8 +69,8 @@ interface ChatMessage {
   content: string;
 }
 
-interface RequestBody {
-  messages: ChatMessage[];
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export async function POST(request: NextRequest) {
@@ -61,15 +88,19 @@ export async function POST(request: NextRequest) {
 
   // Rate limiting
   const clientIp = getClientIp(request);
-  if (!checkRateLimit(clientIp)) {
+  const rateLimit = checkRateLimit(clientIp);
+  if (!rateLimit.allowed) {
     return NextResponse.json(
       { error: "Too many requests. Please wait a moment and try again." },
-      { status: 429 }
+      {
+        status: 429,
+        headers: { "Retry-After": String(rateLimit.retryAfterSeconds) },
+      }
     );
   }
 
   // Parse request body
-  let body: RequestBody;
+  let body: unknown;
   try {
     body = await request.json();
   } catch {
@@ -79,8 +110,16 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Validate messages
-  if (!body.messages || !Array.isArray(body.messages) || body.messages.length === 0) {
+  // Validate messages envelope
+  if (!isRecord(body)) {
+    return NextResponse.json(
+      { error: "Messages are required." },
+      { status: 400 }
+    );
+  }
+
+  const rawMessages = body.messages;
+  if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
     return NextResponse.json(
       { error: "Messages are required." },
       { status: 400 }
@@ -88,26 +127,40 @@ export async function POST(request: NextRequest) {
   }
 
   // Trim to max messages in context
-  const messages = body.messages.slice(-MAX_MESSAGES_IN_CONTEXT);
+  const messages: unknown[] = rawMessages.slice(-MAX_MESSAGES_IN_CONTEXT);
 
   // Validate and sanitize each message
-  const sanitizedMessages: Array<{ role: string; content: string }> = [];
+  const sanitizedMessages: ChatMessage[] = [];
   for (const msg of messages) {
-    if (
-      !msg.role ||
-      !msg.content ||
-      (msg.role !== "user" && msg.role !== "assistant")
-    ) {
+    if (!isRecord(msg)) {
+      return NextResponse.json(
+        {
+          error:
+            "Each message must be an object with string role and content.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const role = msg.role;
+    const rawContent = msg.content;
+    if (typeof role !== "string" || typeof rawContent !== "string") {
+      return NextResponse.json(
+        {
+          error:
+            "Each message must be an object with string role and content.",
+        },
+        { status: 400 }
+      );
+    }
+
+    if (role !== "user" && role !== "assistant") {
       continue;
     }
 
-    const content =
-      typeof msg.content === "string"
-        ? msg.content.slice(0, MAX_MESSAGE_LENGTH)
-        : "";
-
+    const content = rawContent.slice(0, MAX_MESSAGE_LENGTH);
     if (content.trim()) {
-      sanitizedMessages.push({ role: msg.role, content });
+      sanitizedMessages.push({ role, content });
     }
   }
 
@@ -143,7 +196,6 @@ export async function POST(request: NextRequest) {
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
       console.error("Groq API error:", response.status);
       return NextResponse.json(
         {

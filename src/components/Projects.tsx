@@ -2,7 +2,7 @@
 
 import { ExternalLink, Folder } from "lucide-react";
 import { GithubIcon } from "./SocialIcons";
-import { projects, futureProject } from "@/data/projects";
+import { projects } from "@/data/projects";
 import type { Project } from "@/data/projects";
 import SectionHeading from "./SectionHeading";
 import FadeIn from "./FadeIn";
@@ -91,37 +91,18 @@ function ProjectCard({ project }: { project: Project }) {
               rel="noopener noreferrer"
               className="p-1.5 text-gray-500 hover:text-[#00FF88] transition-colors"
               aria-label={`Live demo - ${project.title}`}
+              title={project.demoNote ?? `Live demo - ${project.title}`}
             >
               <ExternalLink className="w-4 h-4" />
             </a>
           )}
         </div>
       </div>
-    </div>
-  );
-}
-
-function FutureProjectCard() {
-  return (
-    <div className="group flex flex-col items-center justify-center h-full p-8 rounded-xl border-2 border-dashed border-white/15 bg-white/[0.01] hover:border-[#00FF88]/30 hover:bg-[#00FF88]/[0.02] transition-all duration-300 min-h-[300px]">
-      <div className="w-16 h-16 rounded-2xl bg-[#00FF88]/10 border border-[#00FF88]/20 flex items-center justify-center text-[#00FF88] mb-6 group-hover:bg-[#00FF88]/20 transition-colors">
-        <Folder className="w-8 h-8" />
-      </div>
-      <h3 className="text-xl font-semibold text-white mb-2 text-center">
-        {futureProject.title}
-      </h3>
-      <p className="text-sm text-gray-400 text-center mb-2 max-w-sm">
-        {futureProject.description}
-      </p>
-      <p className="text-xs text-[#00FF88]/70 font-mono mb-6">
-        {futureProject.cta}
-      </p>
-      <a
-        href={futureProject.buttonLink}
-        className="flex items-center gap-2 px-6 py-2.5 text-sm font-semibold text-[#020807] bg-[#00FF88] rounded-lg hover:bg-[#18C979] transition-colors"
-      >
-        {futureProject.buttonText}
-      </a>
+      {project.demoNote && (
+        <p className="mt-2 text-[10px] font-mono text-gray-500">
+          {project.demoNote}
+        </p>
+      )}
     </div>
   );
 }
@@ -144,9 +125,6 @@ export default function Projects() {
               <ProjectCard project={project} />
             </FadeIn>
           ))}
-          <FadeIn delay={projects.length * 0.05}>
-            <FutureProjectCard />
-          </FadeIn>
         </div>
       </div>
     </section>

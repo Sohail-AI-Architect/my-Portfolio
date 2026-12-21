@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { siteConfig } from "@/data/site";
 import { SITE_URL } from "@/lib/site-url";
 import "./globals.css";
 
@@ -17,14 +18,13 @@ const OG_IMAGE = {
   url: "/og.png",
   width: 1200,
   height: 630,
-  alt: "Sohail Nawaz — Agentic AI Developer",
+  alt: `${siteConfig.name} — Agentic AI Developer`,
 };
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: "Agentic AI Developer | AI Agents · SaaS · Cloud-Native Systems",
-  description:
-    "Agentic AI Developer building AI agents, Digital FTEs, SaaS applications, automation systems, and cloud-native software for real-world business problems.",
+  title: siteConfig.title,
+  description: siteConfig.description,
   keywords: [
     "AI Developer",
     "Agentic AI",
@@ -37,7 +37,7 @@ export const metadata: Metadata = {
     "FastAPI",
     "OpenAI",
   ],
-  authors: [{ name: "Sohail Nawaz" }],
+  authors: [{ name: siteConfig.name }],
   alternates: {
     canonical: "/",
   },
@@ -45,17 +45,15 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_US",
     url: "/",
-    siteName: "Sohail Nawaz",
-    title: "Agentic AI Developer | AI Agents · SaaS · Cloud-Native Systems",
-    description:
-      "Agentic AI Developer building AI agents, Digital FTEs, SaaS applications, automation systems, and cloud-native software for real-world business problems.",
+    siteName: siteConfig.name,
+    title: siteConfig.title,
+    description: siteConfig.description,
     images: [OG_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Agentic AI Developer | AI Agents · SaaS · Cloud-Native Systems",
-    description:
-      "Agentic AI Developer building AI agents, Digital FTEs, SaaS applications, automation systems, and cloud-native software for real-world business problems.",
+    title: siteConfig.title,
+    description: siteConfig.description,
     images: [OG_IMAGE.url],
   },
   robots: {

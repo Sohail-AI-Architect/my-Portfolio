@@ -73,17 +73,17 @@ ${siteConfig.whyWorkWithMe.map((w) => `- ${w.title}: ${w.description}`).join("\n
 ${contactInfo}
 ${githubInfo}
 ${linkedinInfo}
-CV: ${siteConfig.social.cvDownload !== "#" ? "Available for download" : "Not yet configured — the CV button is set up and ready once the PDF is placed in public/cv.pdf"}
+CV: Available via the "Download CV" button in the navigation bar, generated client-side as a PDF.
 `.trim();
 }
 
 /**
- * Builds the system prompt for the Grok AI assistant.
+ * Builds the system prompt for the Groq AI assistant.
  */
 export function buildSystemPrompt(): string {
   const context = buildPortfolioContext();
 
-  return `You are the AI Portfolio Assistant for ${siteConfig.name}, an Agentic AI Developer. You are powered by Grok.
+  return `You are the AI Portfolio Assistant for ${siteConfig.name}, an Agentic AI Developer. You are powered by Groq.
 
 Your role is to help visitors understand:
 - Who ${siteConfig.name} is and what they do
