@@ -13,6 +13,14 @@ deterministic policy checkers, and evaluation-tested Workers — not just
 static project cards. Built with Next.js, TypeScript, Tailwind CSS, and
 Framer Motion.
 
+[![MIT](https://img.shields.io/badge/license-MIT-166534)](LICENSE) ![Next.js](https://img.shields.io/badge/Next.js-155e75) ![TypeScript](https://img.shields.io/badge/TypeScript-155e75)
+
+## Try the demo
+
+Open a featured project and compare the live experience with the source code. The assistant configuration is documented separately from the public portfolio content.
+
+[Open the demo](https://potfolio-ten-smoky.vercel.app) · [Inspect CI runs](https://github.com/Sohail-AI-Architect/my-Portfolio/actions)
+
 ## Featured Work
 
 - **Stockroom MCP Apps (`learn-mcp`)** — a 21-step multi-tenant remote MCP
@@ -85,6 +93,18 @@ not buried in a prompt or hardcoded in logic.
 10. **Contact CTA** — strong final call-to-action
 11. **Footer** — brand, navigation, social links, copyright
 12. **AI Assistant** — floating Groq-powered chat widget (`/api/chat`)
+
+<details>
+<summary>Blank configuration checklist</summary>
+
+Copy only the settings you need into local environment files. Keep credentials outside Git.
+
+| Template | Variable | Local value |
+| --- | --- | --- |
+| [.env.example](.env.example) | `GROQ_API_KEY` | |
+| [.env.example](.env.example) | `NEXT_PUBLIC_SITE_URL` | |
+
+</details>
 
 ## Local Development
 
