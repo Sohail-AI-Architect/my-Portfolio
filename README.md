@@ -30,7 +30,7 @@ Open a featured project and compare the live experience with the source code. Th
   across 9 files and an OAuth-protected live MCP endpoint.
 - **TaskFlow (`hackathon-2-todo-app`)** — an AI-powered todo workspace with
   tasks, analytics, and a chat assistant, built with Next.js and FastAPI.
-- **ChaiCraft — AI Tea Sommelier** — a Next.js 14 chat interface
+- **ChaiCraft — AI Tea Sommelier** — a Next.js 16 chat interface
   (`my-tea-app-frontend`) paired with a FastAPI + Groq backend
   (`fastapi-groq-backend`).
 - **Claude Code Loop Engineering** — a monorepo of 12 progressive Loop
