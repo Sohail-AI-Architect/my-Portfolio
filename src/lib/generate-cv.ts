@@ -280,56 +280,21 @@ export function generateCV(): void {
   sectionTitle("Projects");
 
   for (const project of projects) {
-    ensureSpace(20);
+    ensureSpace(29);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(10);
     doc.setTextColor(...DARK);
     doc.text(project.title, MARGIN_LEFT, y);
-    y += 1;
-
-    // Status badge
-    const statusColors: Record<string, [number, number, number]> = {
-      completed: [0, 150, 80],
-      "in-progress": [200, 150, 0],
-      planned: [150, 150, 150],
-    };
-    const statusColor = statusColors[project.status] || GRAY;
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(7);
-    doc.setTextColor(...statusColor);
-    const titleWidth = doc.getTextWidth(project.title);
-    doc.text(
-      `  [${project.status}]`,
-      MARGIN_LEFT + titleWidth,
-      y
-    );
-    y += 5;
-
-    // Description
-    wrappedText(project.description, 8.5, GRAY, "normal", 4);
-    y += 1;
-
-    // Technologies
-    doc.setFont("helvetica", "bold");
     doc.setFontSize(8);
-    doc.setTextColor(...DARK);
-    doc.text("Technologies:", MARGIN_LEFT + 4, y);
-    y += 4;
-    wrappedText(project.technologies.join(", "), 8, GRAY, "normal", 4);
-    y += 1;
-
-    // Features
-    if (project.features.length > 0) {
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(8);
-      doc.setTextColor(...DARK);
-      doc.text("Key Features:", MARGIN_LEFT + 4, y);
-      y += 4;
-      for (const feature of project.features) {
-        bullet(feature, 8);
-      }
+    doc.setTextColor(0, 115, 75);
+    doc.textWithLink("GitHub", PAGE_WIDTH - MARGIN_RIGHT - 12, y, { url: project.github });
+    if (project.demo) {
+      doc.textWithLink("Live demo", PAGE_WIDTH - MARGIN_RIGHT - 32, y, { url: project.demo });
     }
-    y += 2;
+    y += 5;
+    wrappedText(project.description, 8.5, GRAY, "normal", 4);
+    wrappedText(project.technologies.join(", "), 8, DARK, "bold", 4);
+    y += 4;
   }
 
   // ============================================

@@ -46,8 +46,9 @@ body::before {
   z-index: 0;
 }
 
-/* Ensure content is above the grid */
-body > * {
+/* Keep the page above the grid without overriding fixed navigation and chat. */
+body > main,
+body > footer {
   position: relative;
   z-index: 1;
 }

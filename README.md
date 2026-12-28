@@ -7,11 +7,7 @@
 **LinkedIn:** https://www.linkedin.com/in/sohail-nawaz-96986a2aa
 **Email:** sohailmahum8@gmail.com
 
-A production-ready, responsive portfolio for an Agentic AI Developer,
-showcasing real deployed AI agents built on governed SKILL.md files,
-deterministic policy checkers, and evaluation-tested Workers — not just
-static project cards. Built with Next.js, TypeScript, Tailwind CSS, and
-Framer Motion.
+Sohail Nawaz’s portfolio brings together ten projects, seven live demos, a downloadable CV and a Groq assistant. The project cards, CV and assistant share one catalog.
 
 [![MIT](https://img.shields.io/badge/license-MIT-166534)](LICENSE) ![Next.js](https://img.shields.io/badge/Next.js-155e75) ![TypeScript](https://img.shields.io/badge/TypeScript-155e75)
 
@@ -21,39 +17,24 @@ Open a featured project and compare the live experience with the source code. Th
 
 [Open the demo](https://potfolio-ten-smoky.vercel.app) · [Inspect CI runs](https://github.com/Sohail-AI-Architect/my-Portfolio/actions)
 
-## Featured Work
+## Featured work
 
-- **Stockroom MCP Apps (`learn-mcp`)** — a 21-step multi-tenant remote MCP
-  server and MCP Apps build on Cloudflare Workers (MCP SDK v2, Better Auth,
-  Neon Postgres with RLS and pgvector, React MCP Apps widgets, Durable
-  Objects, Queues, Workflows, Stripe). The capstone has 47 passing tests
-  across 9 files and an OAuth-protected live MCP endpoint.
-- **TaskFlow (`hackathon-2-todo-app`)** — an AI-powered todo workspace with
-  tasks, analytics, and a chat assistant, built with Next.js and FastAPI.
-- **ChaiCraft — AI Tea Sommelier** — a Next.js 16 chat interface
-  (`my-tea-app-frontend`) paired with a FastAPI + Groq backend
-  (`fastapi-groq-backend`).
-- **Claude Code Loop Engineering** — a monorepo of 12 progressive Loop
-  Engineering projects covering watch loops, test-first loops, daily
-  routines, gates, and rehearsals.
-- **E-Commerce Support Agent** — a governed support agent using a
-  deterministic policy engine for refund decisions, with a live Merchant
-  Governance dashboard (audit trail, HITL escalation, policy violations
-  prevented).
-- **Meeting Action Extractor** — a Digital FTE that extracts action items
-  from meeting notes, built on a governed SKILL.md and validated against a
-  5-case eval set.
+[Explore the projects](https://potfolio-ten-smoky.vercel.app/#projects) by domain, or filter to live demos. The catalog is ordered by the portfolio review. The banking API, Stockroom MCP and Customer Success Hub link directly to source and setup instructions.
 
-See the Projects section on the live site for the full list of 14 projects.
+| Area | Projects |
+| --- | --- |
+| AI and MCP | AI Chat Starter, Stockroom MCP, PlantAI, VoxAI (sign-in required), AI Support Worker |
+| Backend | Banking API, Customer Success Hub |
+| Commerce | Furniro, Zyentic |
+| Interactive | GlowBound |
 
-## Methodology
+## Assistant behavior
 
-The AI projects follow the same build pattern: a governed **SKILL.md** that
-encodes domain judgment, a **Worker** that acts on it, and an **eval set**
-(or deterministic checker) that proves the behavior — the same trio used to
-build production-grade AI Workers, sometimes called "Digital FTEs." This is
-a deliberate choice, not incidental: judgment lives in a reviewable file,
-not buried in a prompt or hardcoded in logic.
+Try asking “What did Sohail use to build Stockroom?” or “Which AI demos can I open?” The server builds its context from the same data used on the site. Only known portfolio links become clickable in chat.
+
+`POST /api/chat` expects JSON such as `{"messages":[{"role":"user","content":"What is your stack?"}]}`. Requests are limited to 64 KiB and 20 user or assistant messages of up to 2,000 characters each, ending with a user question. History is sent to Groq for each answer. Avoid including sensitive information.
+
+The route limits each IP to 20 attempts per minute per warm instance (HTTP 429 with `Retry-After`). Use trusted proxy headers and a shared edge limit for global enforcement. A provider failure returns 502, missing configuration returns 503, and a 12-second timeout returns 504. Visitors can retry or go directly to Contact.
 
 ## Features
 
@@ -70,8 +51,8 @@ not buried in a prompt or hardcoded in logic.
 
 ## Tech Stack
 
-- Next.js 16 (App Router)
-- React 19
+- Next.js 16.5.3 (App Router)
+- React 19.3.1
 - TypeScript
 - Tailwind CSS v4
 - Framer Motion
@@ -83,11 +64,11 @@ not buried in a prompt or hardcoded in logic.
 
 1. **Navigation** — sticky navbar with mobile hamburger menu and Download CV button
 2. **Hero** — headline, terminal animation, tech badges, CTAs
-3. **About** — bio + stat cards
-4. **Expertise** — 13 AI capability cards
-5. **Services** — 6 service cards with technology tags
-6. **Tech Stack** — categorized technology grid
-7. **Projects** — 14 project cards with GitHub and live demo links
+3. **Projects** — ten filterable cards with linked source and seven demos
+4. **About** — bio and portfolio highlights
+5. **Expertise** — AI capabilities
+6. **Services** — services and technologies
+7. **Tech Stack** — categorized technology grid
 8. **Process** — 5-step development workflow
 9. **Why Work With Me** — 4 value proposition cards
 10. **Contact CTA** — strong final call-to-action
@@ -109,7 +90,7 @@ Copy only the settings you need into local environment files. Keep credentials o
 ## Local Development
 
 ```bash
-npm install
+npm ci
 cp .env.example .env.local
 npm run dev
 ```
@@ -142,6 +123,8 @@ npm start
 ```bash
 npm run lint
 npm run typecheck
+npm test
+npm audit --omit=dev
 npm run build
 ```
 
@@ -153,7 +136,7 @@ and pull requests to `main`:
    endings, and a secret-pattern scan with placeholders and lockfile
    integrity hashes allowlisted.
 2. **Build** (Node 22): `npm ci`, `npm run lint`, `npm run typecheck`,
-   `npm run build`.
+   `npm test`, `npm audit --omit=dev` and `npm run build`. The offline tests replace Groq with a mock and require no credentials.
 
 Run the hygiene check locally after staging changes:
 
@@ -192,8 +175,8 @@ Edit the data files in `src/data/`:
 ### Add a New Project
 
 1. Open `src/data/projects.ts`
-2. Add a project object to the `projects` array
-3. The project card appears automatically in the portfolio
+2. Add a project to `catalog`, including its GitHub slug and a preview ID. Supply a matching 960 × 600 WebP in `public/projects` or define a diagram in `Projects.tsx`.
+3. Update the expected list in `tests/chat.test.ts` and check links, stats and previews.
 
 ### Update Social Links
 

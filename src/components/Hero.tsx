@@ -7,18 +7,7 @@ import { siteConfig } from "@/data/site";
 import Terminal from "./Terminal";
 
 const techBadges = [
-  "TypeScript",
-  "Python",
-  "Next.js",
-  "FastAPI",
-  "PostgreSQL",
-  "OpenAI-SDK",
-  "OpenRouter",
-  "MCP",
-  "Docker",
-  "Kubernetes",
-  "Vercel",
-  "Cloud",
+  "TypeScript", "Python", "PostgreSQL", "pgvector", "Groq", "Docker",
 ];
 
 export default function Hero() {
