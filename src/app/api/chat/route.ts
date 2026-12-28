@@ -1,235 +1,106 @@
-import { NextRequest, NextResponse } from "next/server";
-import { buildSystemPrompt } from "@/lib/portfolio-context";
+import { buildSystemPrompt, GROQ_MODEL } from "@/lib/portfolio-context";
 
-// Rate limiting (best-effort, in-memory per serverless instance)
-const requestCounts = new Map<string, { count: number; resetAt: number }>();
-const RATE_LIMIT_WINDOW = 60_000; // 1 minute
-const RATE_LIMIT_MAX = 20; // max requests per window
-const RATE_LIMIT_MAX_ENTRIES = 5000;
-const MAX_MESSAGE_LENGTH = 2000;
-const MAX_MESSAGES_IN_CONTEXT = 20;
+const limit = 20;
+const windowMs = 60_000;
+const maxBytes = 64 * 1024;
+const requests = new Map<string, { count: number; until: number }>();
 
-// Provider configuration
-const GROQ_BASE_URL = "https://api.groq.com/openai/v1";
-const GROQ_MODEL = "openai/gpt-oss-120b";
-
-interface RateLimitResult {
-  allowed: boolean;
-  retryAfterSeconds: number;
-}
-
-function getClientIp(request: NextRequest): string {
-  return (
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip") ||
-    "unknown"
-  );
-}
-
-function pruneRateLimit(now: number): void {
-  if (requestCounts.size < RATE_LIMIT_MAX_ENTRIES) return;
-
-  for (const [ip, record] of requestCounts) {
-    if (now > record.resetAt) {
-      requestCounts.delete(ip);
-    }
-  }
-
-  // If still at capacity, evict the oldest entries (Map preserves insertion order).
-  while (requestCounts.size >= RATE_LIMIT_MAX_ENTRIES) {
-    const oldestIp = requestCounts.keys().next().value;
-    if (oldestIp === undefined) break;
-    requestCounts.delete(oldestIp);
-  }
-}
-
-function checkRateLimit(ip: string): RateLimitResult {
+// Per warm instance. Use a shared edge limit for cross-region enforcement.
+function retryAfter(headers: Headers): number {
+  const ip = (headers.get("x-vercel-forwarded-for") ||
+    headers.get("x-forwarded-for") || headers.get("x-real-ip") || "unknown")
+    .split(",")[0].trim().slice(0, 64);
   const now = Date.now();
-  pruneRateLimit(now);
-  const record = requestCounts.get(ip);
-
-  if (!record || now > record.resetAt) {
-    requestCounts.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW });
-    return { allowed: true, retryAfterSeconds: 0 };
+  const entry = requests.get(ip);
+  if (entry && entry.until > now) {
+    if (entry.count >= limit) return Math.ceil((entry.until - now) / 1000);
+    entry.count++;
+    return 0;
   }
-
-  if (record.count >= RATE_LIMIT_MAX) {
-    return {
-      allowed: false,
-      retryAfterSeconds: Math.max(1, Math.ceil((record.resetAt - now) / 1000)),
-    };
+  if (requests.size >= 5000) {
+    for (const [key, record] of requests) {
+      if (record.until <= now) requests.delete(key);
+    }
+    if (requests.size >= 5000) return 60;
   }
-
-  record.count++;
-  return { allowed: true, retryAfterSeconds: 0 };
+  requests.set(ip, { count: 1, until: now + windowMs });
+  return 0;
 }
 
-interface ChatMessage {
-  role: "user" | "assistant";
-  content: string;
+function reply(data: { content: string } | { error: string }, status: number, retry?: number) {
+  const headers = new Headers({ "Cache-Control": "no-store" });
+  if (retry) headers.set("Retry-After", String(retry));
+  return Response.json(data, { status, headers });
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+async function parseMessages(request: Request) {
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let bytes = 0;
+  let json = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    bytes += value.byteLength;
+    if (bytes > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    json += decoder.decode(value, { stream: true });
+  }
+  const messages: unknown = JSON.parse(json + decoder.decode())?.messages;
+  if (!Array.isArray(messages) || !messages.length || messages.length > 20) return null;
+  const clean: { role: "user" | "assistant"; content: string }[] = [];
+  for (const item of messages) {
+    if (!item || (item.role !== "user" && item.role !== "assistant") ||
+        typeof item.content !== "string" || item.content.length > 2000 || !item.content.trim()) {
+      return null;
+    }
+    clean.push({ role: item.role, content: item.content.trim() });
+  }
+  return clean.at(-1)?.role === "user" ? clean : null;
 }
 
-export async function POST(request: NextRequest) {
-  // Check if API key is configured
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) {
-    return NextResponse.json(
-      {
-        error:
-          "The AI assistant is currently unavailable. You can still explore the portfolio or contact the developer directly.",
-      },
-      { status: 503 }
-    );
-  }
+export async function POST(request: Request) {
+  const wait = retryAfter(request.headers);
+  if (wait) return reply({ error: "Too many requests. Please try again shortly." }, 429, wait);
 
-  // Rate limiting
-  const clientIp = getClientIp(request);
-  const rateLimit = checkRateLimit(clientIp);
-  if (!rateLimit.allowed) {
-    return NextResponse.json(
-      { error: "Too many requests. Please wait a moment and try again." },
-      {
-        status: 429,
-        headers: { "Retry-After": String(rateLimit.retryAfterSeconds) },
-      }
-    );
+  if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    return reply({ error: "Send a JSON request." }, 415);
   }
+  const messages = await parseMessages(request).catch(() => null);
+  if (!messages) return reply({ error: "Send a question of up to 2,000 characters." }, 400);
 
-  // Parse request body
-  let body: unknown;
+  const apiKey = process.env.GROQ_API_KEY?.trim();
+  const unavailable = { error: "Chat is unavailable. Explore the projects or contact Sohail directly." };
+  if (!apiKey) return reply(unavailable, 503);
+
+  const deadline = AbortSignal.timeout(12_000);
   try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Invalid request format." },
-      { status: 400 }
-    );
-  }
-
-  // Validate messages envelope
-  if (!isRecord(body)) {
-    return NextResponse.json(
-      { error: "Messages are required." },
-      { status: 400 }
-    );
-  }
-
-  const rawMessages = body.messages;
-  if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
-    return NextResponse.json(
-      { error: "Messages are required." },
-      { status: 400 }
-    );
-  }
-
-  // Trim to max messages in context
-  const messages: unknown[] = rawMessages.slice(-MAX_MESSAGES_IN_CONTEXT);
-
-  // Validate and sanitize each message
-  const sanitizedMessages: ChatMessage[] = [];
-  for (const msg of messages) {
-    if (!isRecord(msg)) {
-      return NextResponse.json(
-        {
-          error:
-            "Each message must be an object with string role and content.",
-        },
-        { status: 400 }
-      );
-    }
-
-    const role = msg.role;
-    const rawContent = msg.content;
-    if (typeof role !== "string" || typeof rawContent !== "string") {
-      return NextResponse.json(
-        {
-          error:
-            "Each message must be an object with string role and content.",
-        },
-        { status: 400 }
-      );
-    }
-
-    if (role !== "user" && role !== "assistant") {
-      continue;
-    }
-
-    const content = rawContent.slice(0, MAX_MESSAGE_LENGTH);
-    if (content.trim()) {
-      sanitizedMessages.push({ role, content });
-    }
-  }
-
-  if (sanitizedMessages.length === 0) {
-    return NextResponse.json(
-      { error: "No valid messages provided." },
-      { status: 400 }
-    );
-  }
-
-  // Build system prompt with portfolio context
-  const systemPrompt = buildSystemPrompt();
-
-  // Construct Groq API request (OpenAI-compatible format)
-  const apiMessages = [
-    { role: "system", content: systemPrompt },
-    ...sanitizedMessages,
-  ];
-
-  try {
-    const response = await fetch(`${GROQ_BASE_URL}/chat/completions`, {
+    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.any([request.signal, deadline]),
+      redirect: "error",
+      cache: "no-store",
       body: JSON.stringify({
         model: GROQ_MODEL,
-        messages: apiMessages,
+        messages: [{ role: "system", content: buildSystemPrompt() }, ...messages],
         max_tokens: 1024,
-        temperature: 0.7,
+        temperature: 0.3,
       }),
     });
-
-    if (!response.ok) {
-      console.error("Groq API error:", response.status);
-      return NextResponse.json(
-        {
-          error:
-            "The AI assistant encountered an error. Please try again or contact the developer directly.",
-        },
-        { status: 502 }
-      );
+    if (!response.ok) return reply(unavailable, 502);
+    const content: unknown = (await response.json())?.choices?.[0]?.message?.content;
+    if (typeof content !== "string" || !content.trim() || content.includes(apiKey) ||
+        /\bgsk_[\w-]{16,}|\bBearer\s+[\w.-]{16,}/i.test(content)) {
+      return reply(unavailable, 502);
     }
-
-    const data = await response.json();
-
-    // Extract the response content
-    const content = data.choices?.[0]?.message?.content;
-
-    if (!content) {
-      return NextResponse.json(
-        {
-          error:
-            "The AI assistant returned an empty response. Please try again.",
-        },
-        { status: 502 }
-      );
-    }
-
-    return NextResponse.json({ content });
-  } catch (error) {
-    console.error("Groq API request failed:", error);
-    return NextResponse.json(
-      {
-        error:
-          "Unable to connect to the AI assistant. Please try again or contact the developer directly.",
-      },
-      { status: 502 }
-    );
+    return reply({ content: content.trim() }, 200);
+  } catch {
+    // Never echo or log provider response bodies, headers, or exceptions.
+    if (deadline.aborted) return reply({ error: "Chat timed out. Please try again." }, 504);
+    return reply(unavailable, 502);
   }
 }

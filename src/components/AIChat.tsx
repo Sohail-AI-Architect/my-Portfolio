@@ -1,9 +1,15 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { MessageCircle, X, Send, Trash2, Bot, User } from "lucide-react";
 import { siteConfig } from "@/data/site";
+import { projects } from "@/data/projects";
+
+const publicLinks = new Set([
+  siteConfig.social.github, siteConfig.social.linkedin,
+  ...projects.flatMap(p => p.demo ? [p.github, p.demo] : [p.github]),
+]);
 
 interface Message {
   role: "user" | "assistant";
@@ -11,10 +17,10 @@ interface Message {
 }
 
 const SUGGESTED_QUESTIONS = [
-  "What can you build?",
-  "What AI technologies do you use?",
-  "Tell me about your projects",
-  "How can we work together?",
+  "Which AI demos can I try?",
+  "How does Stockroom protect data?",
+  "What is Sohail’s tech stack?",
+  "How can I hire Sohail?",
 ];
 
 const WELCOME_MESSAGE: Message = {
@@ -25,28 +31,11 @@ const WELCOME_MESSAGE: Message = {
 
 // Simple markdown-like renderer (safe subset)
 function renderMessage(content: string) {
-  const paragraphs = content.split(/\n\n+/);
-
-  return paragraphs.map((para, pi) => {
-    if (para.match(/^- /m)) {
-      const items = para.split("\n").filter((l) => l.startsWith("- "));
-      return (
-        <ul key={pi} className="list-disc list-inside space-y-1 my-2">
-          {items.map((item, ii) => (
-            <li key={ii} className="text-sm">
-              {formatInline(item.replace(/^- /, ""))}
-            </li>
-          ))}
-        </ul>
-      );
-    }
-
-    return (
-      <p key={pi} className="text-sm leading-relaxed my-1.5">
-        {formatInline(para)}
-      </p>
-    );
-  });
+  return content.split("\n").map((line, i) => (
+    <p key={i} className="text-sm leading-relaxed my-1.5">
+      {formatInline(line.replace(/^- /, "• "))}
+    </p>
+  ));
 }
 
 function formatInline(text: string): React.ReactNode {
@@ -75,7 +64,17 @@ function formatInline(text: string): React.ReactNode {
           </code>
         );
       } else {
-        elements.push(<span key={`${i}-${j}`}>{cp}</span>);
+        const linked = cp.split(/(https?:\/\/[^\s<>()[\]]+)/g).map((part, index) => {
+          const url = part.replace(/[.,!?#]+$/, "");
+          if (!publicLinks.has(url)) return part;
+          return (
+            <React.Fragment key={index}>
+              <a className="text-[#66ffbd] underline" href={url} target="_blank" rel="noopener noreferrer">{url}</a>
+              {part.slice(url.length)}
+            </React.Fragment>
+          );
+        });
+        elements.push(<span key={i + "-" + j}>{linked}</span>);
       }
     });
   });
@@ -88,17 +87,16 @@ export default function AIChat() {
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
+  const pending = useRef<AbortController | null>(null);
 
-  const scrollToBottom = useCallback(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, []);
+  useEffect(() => () => pending.current?.abort(), []);
 
   useEffect(() => {
-    scrollToBottom();
-  }, [messages, scrollToBottom]);
+    const log = chatContainerRef.current;
+    if (isOpen && log) log.scrollTop = log.scrollHeight;
+  }, [messages, isLoading, error, isOpen]);
 
   useEffect(() => {
     if (isOpen && inputRef.current) {
@@ -108,7 +106,10 @@ export default function AIChat() {
 
   const sendMessage = async (text: string, replaceLastUser = false) => {
     const trimmed = text.trim();
-    if (!trimmed || isLoading) return;
+    if (!trimmed || pending.current || trimmed.length > 2000) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    const timer = window.setTimeout(() => controller.abort(), 18_000);
 
     setError(null);
     const userMessage: Message = { role: "user", content: trimmed };
@@ -128,29 +129,35 @@ export default function AIChat() {
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: newMessages }),
+        signal: controller.signal,
+        body: JSON.stringify({
+          messages: newMessages.slice(1).slice(-20).map(({ role, content }) => ({
+            role, content: content.slice(0, 2000),
+          })),
+        }),
       });
-
-      const data = await response.json();
-
+      if (pending.current !== controller) return;
       if (!response.ok) {
-        setError(data.error || "Something went wrong.");
-        setIsLoading(false);
+        setError(response.status === 429 ? "Too many messages. Please wait a minute."
+          : response.status === 504 ? "The assistant took too long. Please try again."
+          : "Chat is unavailable. You can still contact Sohail directly.");
         return;
       }
-
-      if (data.content) {
-        setMessages((prev) => [
-          ...prev,
-          { role: "assistant", content: data.content },
-        ]);
+      const data = await response.json();
+      if (pending.current !== controller) return;
+      if (typeof data?.content !== "string" || !data.content.trim()) {
+        setError("No answer received. Please try again.");
+        return;
       }
+      setMessages(prev => [...prev, { role: "assistant", content: data.content }]);
     } catch {
-      setError(
-        "Unable to connect to the AI assistant. Please try again."
-      );
+      if (pending.current === controller) setError("Unable to reach the assistant. Please try again.");
     } finally {
-      setIsLoading(false);
+      window.clearTimeout(timer);
+      if (pending.current === controller) {
+        pending.current = null;
+        setIsLoading(false);
+      }
     }
   };
 
@@ -160,13 +167,17 @@ export default function AIChat() {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       sendMessage(input);
     }
   };
 
   const clearChat = () => {
+    pending.current?.abort();
+    pending.current = null;
+    setIsLoading(false);
+    setInput("");
     setMessages([WELCOME_MESSAGE]);
     setError(null);
   };
@@ -175,6 +186,7 @@ export default function AIChat() {
     <>
       {/* Floating button */}
       <button
+        aria-expanded={isOpen}
         onClick={() => setIsOpen(!isOpen)}
         className={`fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full flex items-center justify-center shadow-lg transition-all duration-300 ${
           isOpen
@@ -194,7 +206,8 @@ export default function AIChat() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.95 }}
             transition={{ duration: 0.2 }}
-            className="fixed bottom-24 right-4 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[400px] max-h-[calc(100vh-8rem)] sm:max-h-[600px] flex flex-col rounded-xl border border-[#00FF88]/20 bg-[#06130F] shadow-2xl shadow-[#00FF88]/10 overflow-hidden"
+            className="fixed bottom-24 right-4 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[400px] max-h-[min(640px,calc(100dvh-7rem))] flex flex-col rounded-xl border border-[#00FF88]/20 bg-[#06130F] shadow-2xl shadow-[#00FF88]/10 overflow-hidden"
+            onKeyDown={event => { if (event.key === "Escape") setIsOpen(false); }}
             role="dialog"
             aria-label="AI Portfolio Assistant"
           >
@@ -235,7 +248,8 @@ export default function AIChat() {
             {/* Messages */}
             <div
               ref={chatContainerRef}
-              className="flex-1 overflow-y-auto px-4 py-4 space-y-4 min-h-0"
+              role="log" aria-live="polite" aria-label="Conversation"
+              className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 space-y-4 min-h-0 [overflow-wrap:anywhere]"
             >
               {messages.map((msg, i) => (
                 <div
@@ -303,20 +317,20 @@ export default function AIChat() {
                           sendMessage(lastUserMsg.content, true);
                         }
                       }}
-                      className="mt-2 text-xs text-red-400 hover:text-red-300 underline"
+                      className="mt-2 text-sm text-red-200 underline"
                     >
-                      Try Again
+                      Try again
                     </button>
+                    <a href="#contact" onClick={() => setIsOpen(false)} className="ml-3 text-sm text-white underline">Contact</a>
                   </div>
                 </div>
               )}
 
-              <div ref={messagesEndRef} />
             </div>
 
             {/* Suggested questions (show only when few messages) */}
             {messages.length <= 2 && !isLoading && (
-              <div className="px-4 pb-2 flex flex-wrap gap-1.5">
+              <div className="px-4 pb-2 flex flex-wrap gap-1.5 [@media(max-height:580px)]:hidden">
                 {SUGGESTED_QUESTIONS.map((q) => (
                   <button
                     key={q}
@@ -342,7 +356,8 @@ export default function AIChat() {
                   onKeyDown={handleKeyDown}
                   placeholder="Ask about AI, projects, services..."
                   rows={1}
-                  className="flex-1 resize-none bg-white/5 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#00FF88]/40 focus:ring-1 focus:ring-[#00FF88]/20 transition-colors max-h-24 overflow-y-auto"
+                  maxLength={2000}
+                  className="min-w-0 flex-1 resize-none bg-white/5 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#00FF88]/40 focus:ring-1 focus:ring-[#00FF88]/20 transition-colors max-h-24 overflow-y-auto"
                   disabled={isLoading}
                   aria-label="Type your message"
                 />

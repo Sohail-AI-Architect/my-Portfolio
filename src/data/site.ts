@@ -15,20 +15,20 @@ export const siteConfig = {
   hero: {
     headline: "Agentic AI Developer",
     subtitle:
-      "SaaS Architect · Cloud-Native Engineer · Building Production-Grade AI Systems",
+      "Next.js 16 · FastAPI · MCP · Cloudflare Workers",
     description:
-      "Designing and building intelligent AI agents, Digital FTEs, SaaS applications, and cloud-native systems that solve real business problems.",
-    availability: "Open to Freelance",
+      "I’m Sohail Nawaz. I build AI assistants, storefronts and business tools that connect to your data and fit the way your team works.",
+    availability: "Open to freelance and full-time work",
     location: "Pakistan · Remote",
   },
 
   // Navigation
   nav: [
     { label: "Home", href: "#home" },
+    { label: "Projects", href: "#projects" },
     { label: "About", href: "#about" },
     { label: "Expertise", href: "#expertise" },
     { label: "Services", href: "#services" },
-    { label: "Projects", href: "#projects" },
     { label: "Process", href: "#process" },
     { label: "Contact", href: "#contact" },
   ],
@@ -54,10 +54,10 @@ export const siteConfig = {
 
   // Stats
   stats: [
-    { value: "14", label: "Projects Shipped" },
-    { value: "3", label: "MCP / Agent Tools Built" },
-    { value: "1", label: "AI-Native Content System" },
-    { value: "Open", label: "To Freelance" },
+    { value: "10", label: "Flagship Projects" },
+    { value: "7", label: "Live Demos" },
+    { value: "22", label: "MCP Learning Steps" },
+    { value: "Remote", label: "Worldwide" },
   ],
 
   // Process steps
@@ -121,7 +121,7 @@ export const siteConfig = {
   // AI Assistant
   assistant: {
     name: "AI Portfolio Assistant",
-    greeting: "Hi, I'm the AI Portfolio Assistant. Ask me about AI agents, SaaS development, automation, projects, technologies, or working together.",
+    greeting: "What are you looking to build? I can point you to a relevant project, explain Sohail’s stack or help you get in touch.",
   },
 
   // Contact CTA

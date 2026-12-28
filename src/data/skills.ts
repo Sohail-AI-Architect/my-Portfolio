@@ -83,11 +83,11 @@ export interface TechCategory {
 export const techStack: TechCategory[] = [
   {
     name: "AI",
-    items: ["OpenAI", "OpenRouter", "AI SDKs", "Agent Frameworks", "MCP"],
+    items: ["Groq", "OpenAI", "OpenRouter", "AI SDKs", "Agent Frameworks", "MCP"],
   },
   {
     name: "Frontend",
-    items: ["Next.js", "React", "TypeScript", "Tailwind CSS"],
+    items: ["Next.js 16.5.3", "React 19.3.1", "TypeScript", "Tailwind CSS"],
   },
   {
     name: "Backend",
@@ -95,10 +95,10 @@ export const techStack: TechCategory[] = [
   },
   {
     name: "Database",
-    items: ["PostgreSQL", "SQL", "Redis"],
+    items: ["PostgreSQL", "Neon", "Supabase", "pgvector", "Redis"],
   },
   {
     name: "Infrastructure",
-    items: ["Docker", "Kubernetes", "Vercel", "Cloud"],
+    items: ["Docker", "Kubernetes", "Vercel", "Cloudflare Workers"],
   },
 ];
